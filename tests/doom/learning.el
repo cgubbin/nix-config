@@ -88,8 +88,9 @@
 ;; filetags. A shadowed template, or a template not listed here, fails.
 (defconst kit/test-capture-key-tags
   '(("d") ("e" "investigation") ("p" "project") ("i" "investigation") ("b" "benchmark")
-    ("a" "adr") ("f" "process") ("F" "process" "platform") ("m" "mathematics") ("x" "experiment")
-    ("lc" "concept") ("lp" "paper") ("lg" "algorithm") ("lm" "moc") ("la" "arch"))
+    ("a" "adr" "decision") ("f" "process") ("F" "process" "platform") ("m" "mathematics") ("x" "experiment")
+    ("lc" "concept") ("lp" "paper") ("lg" "algorithm") ("lm" "moc") ("la" "arch")
+    ("wt" "project" "active") ("wm" "project" "active" "milestone") ("wb" "bug") ("wr" "report"))
   "Every Org-roam capture key and the filetags its note must carry.")
 
 (defun kit/test-file-tags (file)
@@ -103,6 +104,11 @@
                "Capture key %S has no expected tags in tests/doom/learning.el" (car entry))))
 (dolist (spec kit/learning-note-types)
   (kit/test-learning-write-fixture (nth 1 spec) (format "* Fixture body for %s\n" (nth 1 spec))))
+;; Work templates (threads.el) and the ADR body are read from the notes repository too.
+(dolist (type (list "adr" "thread" "milestone" "bug" "report"))
+  (let ((file (kit/work-template-file type)))
+    (make-directory (file-name-directory file) t)
+    (write-region (format "* Fixture body for %s\n" type) nil file nil (quote silent))))
 (dolist (expected kit/test-capture-key-tags)
   (let* ((key (car expected))
          (file (kit/test-learning-capture key (format "Identity %s %s" key (if (equal key (downcase key)) "lower" "upper"))))
