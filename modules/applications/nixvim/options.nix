@@ -51,6 +51,18 @@ _: {
           "LuaSnip/tex/math.lua".source = ./../../../assets/editor/snippets/tex/math.lua;
           "LuaSnip/tex/math_commands.lua".source = ./../../../assets/editor/snippets/tex/math_commands.lua;
         };
+        # Under WSL, use win32yank (on the Windows PATH) for the clipboard so it
+        # works whether or not the WSLg Wayland compositor is alive.
+        extraConfigLuaPre = ''
+          if vim.fn.has("wsl") == 1 and vim.fn.executable("win32yank.exe") == 1 then
+            vim.g.clipboard = {
+              name = "win32yank-wsl",
+              copy = { ["+"] = { "win32yank.exe", "-i", "--crlf" }, ["*"] = { "win32yank.exe", "-i", "--crlf" } },
+              paste = { ["+"] = { "win32yank.exe", "-o", "--lf" }, ["*"] = { "win32yank.exe", "-o", "--lf" } },
+              cache_enabled = 0,
+            }
+          end
+        '';
         opts = {
           backup = false;
           clipboard = "unnamedplus"; # allows neovim to access the system clipboard
