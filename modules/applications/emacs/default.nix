@@ -19,6 +19,10 @@
         text = builtins.readFile ./scripts/org-open-pdf.sh;
       };
       # Shows an image in a terminal pane; Org opens it in Zellij from terminal frames.
+      orgRoamUiApp = import ./_org-roam-ui-app.nix {
+        inherit pkgs;
+        orgRoamUi = (pkgs.emacsPackagesFor pkgs.emacs-pgtk).org-roam-ui;
+      };
       orgViewImage = pkgs.writeShellApplication {
         name = "org-view-image";
         runtimeInputs = [
@@ -101,7 +105,8 @@
         cat > "$out/host.el" <<'EOF'
         (setq org-directory ${builtins.toJSON cfg.orgDirectory})
         (setq kit/org-image-viewer ${builtins.toJSON "${orgViewImage}/bin/org-view-image"}
-              kit/org-image-protocol ${builtins.toJSON imageProtocol})
+              kit/org-image-protocol ${builtins.toJSON imageProtocol}
+              kit/org-roam-ui-app-dir ${builtins.toJSON "${orgRoamUiApp}/"})
         EOF
       '';
     in
