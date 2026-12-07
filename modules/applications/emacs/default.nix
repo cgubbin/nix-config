@@ -56,6 +56,8 @@
         p.wrapfig
         p.capt-of
         p.newunicodechar
+        p.tcolorbox
+        p.pdfcol
       ]);
       commands =
         map
@@ -157,6 +159,7 @@
           ];
           extraBinPackages = [
             pkgs.git
+            pkgs.pandoc
             pkgs.ripgrep
             pkgs.fd
             pkgs.biber

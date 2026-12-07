@@ -123,7 +123,7 @@ daemon has neither, and the client's own `zellij' matches its server's version."
   (let ((here (file-name-as-directory (expand-file-name doom-user-dir))))
     (unless (string-prefix-p here (or (getenv "TEXINPUTS") ""))
       (setenv "TEXINPUTS" (concat here ":" (or (getenv "TEXINPUTS") "")))))
-  (dolist (package '(("" "lmodern" t) ("" "kit-unicode" t)))
+  (dolist (package '(("" "lmodern" t) ("" "kit-unicode" t) ("" "kit-callouts" nil)))
     (add-to-list 'org-latex-packages-alist package t))
   ;; Org 9.8's `org-latex--collect-warnings' excuses a "Unicode character" error, then looks for its
   ;; known warnings from after that line, so an unsupported character is dropped from the PDF with
