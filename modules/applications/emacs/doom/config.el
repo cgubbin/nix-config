@@ -28,3 +28,4 @@
 (load! "science")
 (load! "learning")
 (load! "threads")
+(load! "roam-ui")

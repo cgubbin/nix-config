@@ -145,6 +145,7 @@
             epkgs.org-download
             epkgs.org-noter
             epkgs.org-project-capture
+            epkgs.org-roam-ui
             epkgs.org-projectile
             epkgs.pdf-tools
             epkgs.projectile
