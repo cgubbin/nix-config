@@ -1,0 +1,18 @@
+% Callout environments for org special blocks (#+begin_key, caveat, evidence, open).
+% Same colours and labels as the notes site (Catppuccin Latte). See CLAUDE.md in the vault.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{kit-callouts}[2026/12/07 Callout boxes for org notes]
+\RequirePackage[breakable]{tcolorbox}
+\definecolor{kitkey}{HTML}{1E66F5}
+\definecolor{kitcaveat}{HTML}{FE640B}
+\definecolor{kitevidence}{HTML}{40A02B}
+\definecolor{kitopen}{HTML}{8839EF}
+\newcommand{\kit@callout}[3]{%
+  \newtcolorbox{#1}{breakable, colback=#2!7!white, colframe=#2,
+    boxrule=0pt, leftrule=3pt, arc=2pt, left=8pt, right=8pt, top=4pt, bottom=6pt,
+    fontupper=\normalsize, before upper={{\sffamily\scriptsize\bfseries\color{#2}\MakeUppercase{#3}}\par\smallskip}}}
+\kit@callout{key}{kitkey}{Key result}
+\kit@callout{caveat}{kitcaveat}{Caveat}
+\kit@callout{evidence}{kitevidence}{In our work}
+\kit@callout{open}{kitopen}{Open question}
+\endinput
