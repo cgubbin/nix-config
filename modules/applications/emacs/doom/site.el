@@ -1,6 +1,7 @@
 ;;; site.el -*- lexical-binding: t; -*-
 ;; Notes site: SPC n e rebuilds the current note's web page (export/site.sh in the vault) and opens
 ;; it in the browser, never in an Emacs frame (a PGTK daemon exits when a WSLg display closes).
+;; SPC n g brings the site up to date and opens its graph page.
 ;; Callout blocks (key, caveat, evidence, open) get their own colours, as on the site.
 
 (defvar kit/notes-site-browse-function #'kit/notes-site-browse
@@ -52,7 +53,31 @@
                  (funcall kit/notes-site-browse-function page))
              (message "Notes site build failed; see the buffer \" *notes-site*\""))))))))
 
-(map! :leader :desc "Note as web page" "n e" #'kit/notes-site-open)
+(defun kit/notes-site-graph ()
+  "Bring the notes site up to date (changed pages and the graph) and open its graph page."
+  (interactive)
+  (let ((script (expand-file-name "export/site.sh" org-directory))
+        (output (get-buffer-create " *notes-site*")))
+    (unless (file-executable-p script)
+      (user-error "No site script: %s" script))
+    (save-some-buffers t (lambda () (kit/notes-site--note-p (buffer-file-name))))
+    (with-current-buffer output (erase-buffer))
+    (message "Updating the notes site...")
+    (make-process
+     :name "notes-site" :buffer output :noquery t
+     :command (list script)
+     :sentinel
+     (lambda (process _event)
+       (when (memq (process-status process) '(exit signal))
+         (if (zerop (process-exit-status process))
+             (let ((page (expand-file-name "export/site/graph.html" org-directory)))
+               (message "Opening the notes graph")
+               (funcall kit/notes-site-browse-function page))
+           (message "Notes site build failed; see the buffer \" *notes-site*\"")))))))
+
+(map! :leader
+      :desc "Note as web page" "n e" #'kit/notes-site-open
+      :desc "Notes graph (web)" "n g" #'kit/notes-site-graph)
 
 ;;; Callout blocks in Org buffers
 
