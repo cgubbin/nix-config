@@ -8,6 +8,7 @@ in
     # and in the NixOS manual (accessible by running ‘nixos-help’).
     {
       config,
+      lib,
       pkgs,
       ...
     }:
@@ -102,6 +103,12 @@ in
       services.displayManager.sddm.wayland.enable = true;
 
       services.resolved.enable = true;
+      # Proton VPN uses the freedesktop Secret Service for its login session.
+      services.gnome.gnome-keyring.enable = true;
+      services.gnome.gcr-ssh-agent.enable = false;
+      # Make the Nix Electron/Chromium wrappers prefer native Wayland even when
+      # launched by a user service or desktop launcher.
+      environment.sessionVariables.NIXOS_OZONE_WL = "1";
       # services.desktopManager.plasma6.enable = true;
 
       # Configure keymap in X11
@@ -151,6 +158,63 @@ in
       services.tailscale = {
         enable = true;
         openFirewall = true;
+      };
+
+      # The firewall keeps these ports closed on ordinary networks; tailscale0
+      # is already a trusted interface. GPU polling is opt-in to avoid waking
+      # the discrete GPU continuously during normal laptop use.
+      services.prometheus.exporters.node = {
+        enable = true;
+        listenAddress = "0.0.0.0";
+        openFirewall = false;
+        enabledCollectors = [ "systemd" "powersupplyclass" ];
+      };
+      services.prometheus.exporters.nvidia-gpu = {
+        enable = true;
+        listenAddress = "0.0.0.0";
+        openFirewall = false;
+      };
+      systemd.services.prometheus-nvidia-gpu-exporter.wantedBy = lib.mkForce [ ];
+
+      services.ollama = {
+        enable = true;
+        package = pkgs.ollama-cuda.override {
+          cudaPackages = pkgs.cudaPackages_13_2;
+          cudaArches = [ "sm_120" ];
+        };
+        host = "127.0.0.1";
+        openFirewall = false;
+        environmentVariables = {
+          OLLAMA_NO_CLOUD = "1";
+          OLLAMA_NUM_PARALLEL = "1";
+          OLLAMA_MAX_LOADED_MODELS = "1";
+          OLLAMA_MAX_QUEUE = "4";
+          OLLAMA_KEEP_ALIVE = "5m";
+        };
+      };
+      # Keep the unit available without starting inference at boot.
+      systemd.services.ollama.wantedBy = lib.mkForce [ ];
+      # Reserve headroom for the desktop and other services on the 192 GiB host.
+      systemd.services.ollama.serviceConfig.MemoryMax = "160G";
+
+      # Explicit, temporary compute mode. It is never started automatically.
+      systemd.services.kitsune-compute-awake = {
+        description = "Keep Kitsune awake for a manually selected compute session";
+        unitConfig.ConditionACPower = true;
+        serviceConfig = {
+          Type = "exec";
+          ExecStartPre = "${pkgs.systemd}/bin/loginctl lock-sessions";
+          ExecStart =
+            let
+              watchAC = pkgs.writeShellScript "kitsune-compute-watch-ac" ''
+                while [ "$(${pkgs.coreutils}/bin/cat /sys/class/power_supply/AC/online)" = 1 ]; do
+                  ${pkgs.coreutils}/bin/sleep 5
+                done
+                echo "AC power lost; compute-awake mode is ending" >&2
+              '';
+            in
+            "${pkgs.systemd}/bin/systemd-inhibit --what=handle-lid-switch --who=kitsune-compute --why=compute-session --mode=block ${watchAC}";
+        };
       };
 
       # List packages installed in system profile. To search, run:

@@ -63,7 +63,9 @@ _: {
       with pkgs;
       [
         tdf
-        see-cat
+        (see-cat.overrideAttrs (old: {
+          env = (old.env or { }) // { CFLAGS = "-std=gnu17"; };
+        }))
         television
         restic
         nasm

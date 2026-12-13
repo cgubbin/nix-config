@@ -1,5 +1,5 @@
 _: {
-  flake.modules.nixos."hosts-common-optional-hyprland" = { pkgs, ... }: {
+  flake.modules.nixos."hosts-common-optional-hyprland" = {pkgs, ...}: {
     programs.hyprland = {
       xwayland.enable = true;
       withUWSM = true;
@@ -9,7 +9,7 @@ _: {
     xdg = {
       portal = {
         enable = true;
-        extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+        extraPortals = [pkgs.xdg-desktop-portal-gtk];
       };
     };
 
@@ -18,7 +18,6 @@ _: {
 
     environment.systemPackages = with pkgs; [
       pyprland
-      hyprland-qtutils
       hyprpicker
       hyprcursor
       hyprlock

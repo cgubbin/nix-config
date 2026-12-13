@@ -3,8 +3,11 @@ let
   top = config;
 in
 {
-  flake.modules.homeManager."home-kit-kitsune" = { ... }: {
+  flake.modules.homeManager."home-kit-kitsune" = { pkgs, ... }: {
     programs.firefox.profiles.kit.settings."security.enterprise_roots.enabled" = true;
+    wayland.windowManager.hyprland.extraConfig = ''
+      hl.bind("switch:on:Lid Switch", hl.dsp.exec_cmd("${pkgs.systemd}/bin/loginctl lock-session"), { locked = true })
+    '';
 
     services.syncthing.settings.devices = {
       pi5.addresses = [
@@ -30,6 +33,7 @@ in
       desktop = {
         wayland = {
           enable = true;
+          hypridleConfig.inhibitSuspendService = "kitsune-compute-awake.service";
           hyprland = {
             enable = true;
             nvidia = true;

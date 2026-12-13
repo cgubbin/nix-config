@@ -17,7 +17,7 @@ _: {
           qbittorrent
           vlc
 
-          google-chrome
+          (if config.home-config.desktop.wayland.hyprland.enable then google-chrome.override { commandLineArgs = "--ozone-platform=wayland"; } else google-chrome)
         ]
       );
     };

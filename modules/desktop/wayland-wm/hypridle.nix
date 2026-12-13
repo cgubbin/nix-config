@@ -24,11 +24,22 @@ _: {
             loginctl = "${pkgs.systemd}/bin/loginctl";
             hyprctl = "${pkgs.hyprland}/bin/hyprctl";
             systemctl = "${pkgs.systemd}/bin/systemctl";
+            suspendCommand =
+              if cfg.wayland.hypridleConfig.inhibitSuspendService == null then
+                "${systemctl} suspend"
+              else
+                toString (
+                  pkgs.writeShellScript "hypridle-suspend-unless-computing" ''
+                    if ! ${systemctl} is-active --quiet ${lib.escapeShellArg cfg.wayland.hypridleConfig.inhibitSuspendService}; then
+                      exec ${systemctl} suspend
+                    fi
+                  ''
+                );
           in
           ''
             $lock_cmd = ${hyprlock}
             $before_sleep_cmd = ${loginctl} lock-session
-            $after_sleep_cmd = ${hyprctl} dispatch dpms on
+            $after_sleep_cmd = ${hyprctl} dispatch 'hl.dsp.dpms({ action = "enable" })'
 
             general {
                 lock_cmd = $lock_cmd
@@ -43,13 +54,13 @@ _: {
 
             listener {
                 timeout = ${builtins.toString cfg.wayland.hypridleConfig.displayOffTime}
-                on-timeout = ${hyprctl} dispatch dpms off
-                on-resume = ${hyprctl} dispatch dpms on
+                on-timeout = ${hyprctl} dispatch 'hl.dsp.dpms({ action = "disable" })'
+                on-resume = ${hyprctl} dispatch 'hl.dsp.dpms({ action = "enable" })'
             }
 
             listener {
                 timeout = ${builtins.toString cfg.wayland.hypridleConfig.suspendTime}
-                on-timeout = ${systemctl} suspend
+                on-timeout = ${suspendCommand}
             }
           '';
       };

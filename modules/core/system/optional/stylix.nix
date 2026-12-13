@@ -13,8 +13,8 @@ _: {
         image = lib.mkDefault ./../../../../assets/background.png;
         base16Scheme = "${pkgs.base16-schemes}/share/themes/catppuccin-macchiato.yaml";
         cursor = {
-          package = pkgs.numix-cursor-theme;
-          name = "Numix-Cursor-Light";
+          package = pkgs.catppuccin-cursors.macchiatoTeal;
+          name = "catppuccin-macchiato-teal-cursors";
           size = 22;
         };
         fonts = {

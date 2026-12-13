@@ -1,115 +1,54 @@
 _: {
   flake.modules.homeManager."home-kit-features-desktop-hyprland-window-bind" =
+    { lib, config, pkgs, ... }:
     {
-      lib,
-      config,
-      pkgs,
-      ...
-    }:
-    let
-      inherit (lib) mkIf;
-      cfg = config.home-config.desktop.wayland;
-      workspaces = (map toString (lib.range 0 9)) ++ (map (n: "F${toString n}") (lib.range 1 12));
-      # Map keys to hyprland directions
-      directions = rec {
-        left = "l";
-        right = "r";
-        up = "u";
-        down = "d";
-        h = left;
-        l = right;
-        k = up;
-        j = down;
-      };
-    in
-    {
-      wayland.windowManager.hyprland.settings = mkIf (cfg.hyprland.enable && pkgs.stdenv.isLinux) {
-        bindm = [
-          "SUPER,mouse:272,movewindow"
-          "SUPER,mouse:273,resizewindow"
-        ];
-        bind = [
-          "SUPERSHIFT,q,killactive"
-          "SUPERSHIFT,e,exit"
-
-          "SUPER,s,layoutmsg,togglesplit"
-          "SUPER,f,fullscreen,1"
-          "SUPERSHIFT,f,fullscreen,0"
-          "SUPERSHIFT,space,togglefloating"
-
-          "SUPER,KP_Subtract,layoutmsg,splitratio,-0.25"
-          "SUPERSHIFT,KP_Subtract,layoutmsg,splitratio,-0.3333333"
-
-          "SUPER,KP_Add,layoutmsg,splitratio,0.25"
-          "SUPERSHIFT,KP_Add,layoutmsg,splitratio,0.3333333"
-
-          "SUPER,g,togglegroup"
-          "SUPER,b,changegroupactive,f"
-          "SUPERSHIFT,r,changegroupactive,r"
-
-          "SUPERSHIFT,g,pin"
-
-          "SUPER,u,togglespecialworkspace, U"
-          "SUPERSHIFT,u,movetoworkspace,special:U"
-
-          "SUPER,i,togglespecialworkspace, I"
-          "SUPERSHIFT,i,movetoworkspace,special:I"
-
-          "SUPER,o,togglespecialworkspace, O"
-          "SUPERSHIFT,o,movetoworkspace,special:O"
-
-          "SUPER, KP_End, workspace, 1"
-          "SUPER, KP_Down, workspace, 2"
-          "SUPER, KP_Next, workspace, 3"
-          "SUPER, KP_Left, workspace, 4"
-          "SUPER, KP_Begin, workspace, 5"
-          "SUPER, KP_Right, workspace, 6"
-          "SUPER, KP_Home, workspace, 7"
-          "SUPER, KP_Up, workspace, 8"
-          "SUPER, KP_Prior, workspace, 9"
-          "SUPER, KP_Insert, workspace, 10"
-
-          "SUPERSHIFT, KP_End, movetoworkspace, 1"
-          "SUPERSHIFT, KP_Down, movetoworkspace, 2"
-          "SUPERSHIFT, KP_Next, movetoworkspace, 3"
-          "SUPERSHIFT, KP_Left, movetoworkspace, 4"
-          "SUPERSHIFT, KP_Begin, movetoworkspace, 5"
-          "SUPERSHIFT, KP_Right, movetoworkspace, 6"
-          "SUPERSHIFT, KP_Home, movetoworkspace, 7"
-          "SUPERSHIFT, KP_Up, movetoworkspace, 8"
-          "SUPERSHIFT, KP_Prior, movetoworkspace, 9"
-          "SUPERSHIFT, KP_Insert, movetoworkspace, 10"
-        ]
-        ++
-          # Change workspace
-          (map (n: "SUPER,${n},workspace,name:${n}") workspaces)
-        ++
-          # Move window to workspace
-          (map (n: "SUPERSHIFT,${n},movetoworkspacesilent,name:${n}") workspaces)
-        # Change workspace with numpad
-        ++ (map (n: "SUPER,KP_${n},workspace,name:${n}") workspaces)
-        ++
-          # Move window to workspace with numpad
-          (map (n: "SUPERSHIFT,KP_${n},movetoworkspacesilent,name:${n}") workspaces)
-        ++
-          # Move focus
-          (lib.mapAttrsToList (key: direction: "SUPER,${key},movefocus,${direction}") directions)
-        ++
-          # Swap windows
-          (lib.mapAttrsToList (key: direction: "SUPERSHIFT,${key},swapwindow,${direction}") directions)
-        ++
-          # Move monitor focus
-          (lib.mapAttrsToList (key: direction: "SUPERCONTROL,${key},focusmonitor,${direction}") directions)
-        ++
-          # Move window to other monitor
-          (lib.mapAttrsToList (
-            key: direction: "SUPERCONTROLSHIFT,${key},movewindow,mon:${direction}"
-          ) directions)
-        ++
-          # Move workspace to other monitor
-          (lib.mapAttrsToList (
-            key: direction: "SUPERALT,${key},movecurrentworkspacetomonitor,${direction}"
-          ) directions);
-      };
+      wayland.windowManager.hyprland.extraConfig = lib.mkIf (config.home-config.desktop.wayland.hyprland.enable && pkgs.stdenv.isLinux) ''
+        hl.bind("SUPER + SHIFT + Q", hl.dsp.window.close())
+        hl.bind("SUPER + SHIFT + E", hl.dsp.exit())
+        hl.bind("SUPER + S", hl.dsp.layout("togglesplit"))
+        hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "maximized" }))
+        hl.bind("SUPER + SHIFT + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+        hl.bind("SUPER + SHIFT + SPACE", hl.dsp.window.float())
+        hl.bind("SUPER + KP_Subtract", hl.dsp.layout("splitratio -0.25"))
+        hl.bind("SUPER + SHIFT + KP_Subtract", hl.dsp.layout("splitratio -0.3333333"))
+        hl.bind("SUPER + KP_Add", hl.dsp.layout("splitratio 0.25"))
+        hl.bind("SUPER + SHIFT + KP_Add", hl.dsp.layout("splitratio 0.3333333"))
+        hl.bind("SUPER + G", hl.dsp.group.toggle())
+        -- SUPER+B launches the browser; keep group navigation distinct.
+        hl.bind("SUPER + SHIFT + B", hl.dsp.group.next())
+        hl.bind("SUPER + SHIFT + R", hl.dsp.group.prev())
+        hl.bind("SUPER + SHIFT + G", hl.dsp.window.pin())
+        for _, name in ipairs({ "U", "I", "O" }) do
+          hl.bind("SUPER + " .. name, hl.dsp.workspace.toggle_special(name))
+          -- SUPER+SHIFT+O is used by Org capture; avoid a duplicate binding.
+          local move_mods = name == "O" and "SUPER + SHIFT + ALT + " or "SUPER + SHIFT + "
+          hl.bind(move_mods .. name, hl.dsp.window.move({ workspace = "special:" .. name }))
+        end
+        local keys = {"KP_End", "KP_Down", "KP_Next", "KP_Left", "KP_Begin", "KP_Right", "KP_Home", "KP_Up", "KP_Prior", "KP_Insert"}
+        for i, key in ipairs(keys) do
+          hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = i }))
+          hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ workspace = i, follow = true }))
+        end
+        local workspaces = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"}
+        for _, key in ipairs(workspaces) do
+          local digit = tonumber(key)
+          local ws = digit and (digit == 0 and 10 or digit) or ("name:" .. key)
+          hl.bind("SUPER + " .. key, hl.dsp.focus({ workspace = ws }))
+          hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.move({ workspace = ws, follow = false }))
+          if key:match("^%d$") then
+            hl.bind("SUPER + KP_" .. key, hl.dsp.focus({ workspace = ws }))
+            hl.bind("SUPER + SHIFT + KP_" .. key, hl.dsp.window.move({ workspace = ws, follow = false }))
+          end
+        end
+        for key, direction in pairs({ left = "l", right = "r", up = "u", down = "d", h = "l", l = "r", k = "u", j = "d" }) do
+          hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = direction }))
+          hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.swap({ direction = direction }))
+          hl.bind("SUPER + CTRL + " .. key, hl.dsp.focus({ monitor = direction }))
+          hl.bind("SUPER + CTRL + SHIFT + " .. key, hl.dsp.window.move({ monitor = direction }))
+          hl.bind("SUPER + ALT + " .. key, hl.dsp.workspace.move({ monitor = direction }))
+        end
+        hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
+        hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
+      '';
     };
 }

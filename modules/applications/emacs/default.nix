@@ -151,13 +151,13 @@
           };
         };
         home.packages = lib.optionals cfg.enableDaemon (commands ++ [ orgOpenPdf ]);
-        wayland.windowManager.hyprland.settings.bind =
+        wayland.windowManager.hyprland.extraConfig =
           lib.mkIf
             (cfg.enableDaemon && cfg.enableGraphicalIntegration && config.wayland.windowManager.hyprland.enable)
-            [
-              "SUPER SHIFT,O,exec,${lib.getExe (builtins.elemAt commands 0)}"
-              "SUPER SHIFT,A,exec,${lib.getExe (builtins.elemAt commands 1)}"
-            ];
+            ''
+              hl.bind("SUPER + SHIFT + O", hl.dsp.exec_cmd("${lib.getExe (builtins.elemAt commands 0)}"))
+              hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("${lib.getExe (builtins.elemAt commands 1)}"))
+            '';
       };
     };
 }

@@ -310,7 +310,7 @@ _: {
                 exec = jsonOutput "currentplayer" {
                   pre = ''
                     player="$(${playerctl} status -f "{{playerName}}" 2>/dev/null || echo "No player active" | ${cut} -d '.' -f1)"
-                    count="$(${playerctl} -l | ${wc} -l)"
+                    count="$(${playerctl} -l 2>/dev/null | ${wc} -l)"
                     if ((count > 1)); then
                       more=" +$((count - 1))"
                     else
@@ -337,7 +337,7 @@ _: {
                 on-click-right = "${playerctld} unshift";
               };
               "custom/player" = {
-                exec-if = "${playerctl} status";
+                exec-if = "${playerctl} status 2>/dev/null";
                 exec = ''
                   ${playerctl} metadata --format '{"text": "{{artist}} - {{title}}", "alt": "{{status}}", "tooltip": "{{title}} ({{artist}} - {{album}})"}' | sed 's/\&/&amp;/g'
                 '';

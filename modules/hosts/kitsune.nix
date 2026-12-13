@@ -16,6 +16,17 @@ let
   firmware = _final: _prev: {
     sofFirmwareUnstable = (import inputs.nixpkgs-unstable { inherit system; }).sof-firmware;
   };
+  protonTrayFix = _final: prev: {
+    # Proton's D-Bus menu children must be variants; Waybar rejects the
+    # malformed menu in 4.19.0. Remove once upstream ships the fix.
+    # https://github.com/ProtonVPN/proton-vpn-gtk-app/issues/212
+    proton-vpn = prev.proton-vpn.overrideAttrs (old: {
+      postPatch = (old.postPatch or "") + ''
+        substituteInPlace proton/vpn/app/gtk/widgets/main/tray_icon.py \
+          --replace-fail 'dbus.Array([], signature="(ia{sv}av)")' 'dbus.Array([], signature="v")'
+      '';
+    });
+  };
 in
 {
   flake.nixosConfigurations.kitsune = inputs.nixpkgs.lib.nixosSystem {
@@ -31,6 +42,7 @@ in
           master
           unstable
           firmware
+          protonTrayFix
         ];
         home-manager = {
           users.kit = config.flake.modules.homeManager.home-kit-kitsune;
@@ -38,7 +50,7 @@ in
           sharedModules = [
             inputs.nixvim.homeModules.nixvim
             inputs.sops-nix.homeManagerModules.sops
-            { nixpkgs.overlays = [ master ]; }
+            { nixpkgs.overlays = [ master protonTrayFix ]; }
           ];
         };
         programs.nix-index-database.comma.enable = true;

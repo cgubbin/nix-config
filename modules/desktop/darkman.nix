@@ -18,7 +18,7 @@ _: {
             swaync-client = lib.getExe' pkgs.swaynotificationcenter "swaync-client";
             systemctl = lib.getExe' pkgs.systemd "systemctl";
             killall = lib.getExe' pkgs.toybox "killall";
-            albert = lib.getExe pkgs.master.albert;
+            albert = "${pkgs.coreutils}/bin/env QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion ${lib.getExe pkgs.master.albert}";
 
             find-hm-generation =
               let

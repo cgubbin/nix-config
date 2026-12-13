@@ -198,6 +198,11 @@ _: {
               };
             };
             hypridleConfig = {
+              inhibitSuspendService = mkOption {
+                type = types.nullOr types.str;
+                default = null;
+                description = "System service whose active state suppresses the idle suspend request.";
+              };
               displayOffTime = mkOption {
                 type = lib.types.ints.u32;
                 default = 1800;

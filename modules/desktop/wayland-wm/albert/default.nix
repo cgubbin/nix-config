@@ -30,7 +30,7 @@ _: {
           Type=Application
           Name=Albert
           Comment=Application launcher
-          Exec=albert
+          Exec=${pkgs.coreutils}/bin/env QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion ${lib.getExe pkgs.master.albert}
           Terminal=false
           Categories=Utility;
           X-GNOME-Autostart-enabled=true
