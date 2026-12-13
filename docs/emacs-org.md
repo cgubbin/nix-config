@@ -146,7 +146,6 @@ under XDG directories; these are distinct from the repository and note contents.
 | --- | --- | --- |
 | i | inbox.org | Quick thoughts to process later |
 | t | agenda/tasks.org | TODO commitments, visible in the agenda |
-| c | roam/ | Scientific concept with stable ID and references section |
 | e | roam/ | Engineering investigation: question, evidence, next steps |
 | m | journal/meetings.org | Dated meeting entry and actions |
 | p | private projects/<git-common-dir-hash>/tasks.org | Project-local TODO entry, included in the global agenda |
@@ -163,8 +162,54 @@ Doom uses Evil movement and a space leader. **SPC n c** captures,
 the local leader is **SPC m**; its **m** submenu contains Org-roam insert, search,
 backlinks and daily navigation commands. Use `M-x org-roam-node-insert` to link a
 concept and `M-x org-roam-buffer-toggle` for backlinks. Org-roam's own capture
-menu also offers physics, derivation, algorithm, paper and experiment templates.
-The file IDs make links independent of titles and filenames.
+menu also offers derivation (`m`) and numerical experiment (`x`) templates, the
+fab process review (`f`) and platform (`F`) templates, and the learning notes
+under `l` (below). The file IDs make links independent of titles and filenames.
+
+### Learning notes
+
+Subject notes for learning a field, written by you and reviewed against a
+mastery gate, are captured from the `l` group of Org-roam's capture menu:
+
+| Key | Type and tag | File |
+| --- | --- | --- |
+| lc | concept | `roam/<timestamp>-concept-<slug>.org` |
+| lp | paper | `roam/<timestamp>-paper-<slug>.org` |
+| lg | algorithm | `roam/<timestamp>-algorithm-<slug>.org` |
+| lm | moc (map of content) | `roam/<timestamp>-moc-<slug>.org` |
+| la | arch (architecture) | `roam/<timestamp>-arch-<slug>.org` |
+
+Emacs sets each note's key, filename, title and filetag. The body is read at
+capture time from `templates/<type>.org` under the Org root, so a layout changes
+by editing that file in the notes repository, with no rebuild. If the file is
+missing, the capture stops with an error naming it and no note is created. If the
+file starts with a `:PROPERTIES:` drawer (for example `:STATUS: stub` or
+`:ROAM_REFS:`), those properties go into the note's top drawer beside `:ID:`,
+where Org-roam reads them; the rest of the file becomes the body. The
+layouts themselves (stub questions, gate, review log) are documented in the
+notes repository.
+
+These replace the earlier overlapping templates, so each of the `concept`,
+`paper` and `algorithm` tags has a single layout:
+
+| Old key | Old template | Now |
+| --- | --- | --- |
+| c (both capture menus) | Scientific concept | lc |
+| p (Org-roam, science) | Physics concept; was hidden by project overview `p` | lc |
+| a (Org-roam, science) | Algorithm; was hidden by the ADR `a` | lg |
+| r | Paper | lp |
+
+`p` (project overview) and `a` (ADR) are unchanged. A test fails if two Org-roam
+capture templates share a key, or if a key selects a different template than
+the one documented.
+
+A note's Python blocks can run in a Pixi workspace, such as a notes repository's
+`lab/`, by setting the header once per file:
+
+    #+property: header-args:python :python "pixi run --as-is python" :dir ../lab
+
+Run `pixi install` in the workspace first: `--as-is` neither installs nor
+updates, so blocks in an uninstalled workspace fail with Pixi's error.
 
 Org-roam's node capture menu also provides project overview (`p`), investigation
 (`i`), benchmark (`b`), and architecture decision record (`a`) templates. Use
@@ -219,13 +264,24 @@ also reachable by keyboard; the normal Doom leader bindings continue to work.
 
 Org uses Nix-managed TeX and dvisvgm for inline and display math previews. In an
 Org buffer use **SPC m l p** (`org-latex-preview`) to toggle the preview at
-point; clear and regenerate it after changing an equation. Use **SPC m l i**
-to toggle inline image previews. The shared profile also includes the compact
+point; clear and regenerate it after changing an equation. In a graphical
+frame, **SPC m l i** (`org-link-preview`) shows linked images inline. The shared profile also includes the compact
 LaTeX article, BibLaTeX/Biber, Latin Modern, `latexmk`, and `rsvg-convert`
 toolchain for PDF export. Keep figures and attached PDFs as writable files
 beside a note or in its attachments directory; use relative
 `[[file:figures/plot.svg]]` and `[[file:papers/paper.pdf]]` links so exports
 remain portable.
+
+A terminal frame cannot draw images, so `SPC m l i` shows nothing there.
+Instead, follow the image link (`C-c C-o`, or `RET` on it): a new tiled
+Zellij pane opens in the client's own session and shows the PNG, JPEG, GIF,
+SVG or WebP image with `org-view-image` (`chafa`). Press Enter in that pane to
+close it. The pane is tiled because sixel images are not drawn in Zellij
+floating panes. The protocol follows `sharedEditor.imageBackend` (sixel, kitty,
+or character art for `ueberzug`); without the shared editor it is sixel. A
+terminal client outside Zellij, or one whose `PATH` has no `zellij`, gets a
+message naming the image instead of the file's bytes. Graphical frames and
+links to other files behave as before.
 
 Citar uses `bibliography/references.bib` under each host's Org root and looks
 for local papers in `bibliography/papers/`. Existing bibliography data is not
@@ -236,6 +292,16 @@ references on HTML or PDF export. LaTeX uses BibLaTeX with Biber; HTML uses
 Org's basic citation processor. Use `org-attach` when a note needs its own
 files.
 
+Any note exports to PDF with `C-c C-e l p`; it needs no `#+latex_header` lines.
+Exports and equation previews use Latin Modern by default, and Greek letters
+typed in prose (ε, χ, ω, …) are set as maths symbols by `kit-unicode.sty`, kept
+in the Doom config directory. Other Unicode characters in prose (∇, ×, ≈ and the
+like) cannot be set by pdflatex: the PDF is still produced without them, and
+Org warns "PDF file produced with warnings: unsupported character(s) ∇ (U+2207)".
+Write such symbols inside `\( … \)`, or add a `\newunicodechar` line to
+`kit-unicode.sty`. Sections that should not appear in a PDF, such as a review
+log, take the `:noexport:` tag.
+
 Opening or exporting a document does not execute source blocks. Explicit Babel
 execution asks for confirmation; review the code before answering. Python,
 shell and Emacs Lisp blocks are supported. Select an interpreter for a specific
@@ -245,8 +311,11 @@ interpreter is not changed. For an already prepared uv project, a block can use
 project, use `:python "pixi run --as-is python"` and set the block's `:dir` to
 the project directory. These examples use existing environments and do not
 install dependencies. Set paths and flags to match the project's own tooling;
-only non-session blocks have been checked here. If uv or Pixi are not installed
-by your environment, add them through your normal Nix/project setup.
+only non-session blocks have been checked here. The profile provides `pixi`,
+wrapped in an FHS environment so that conda-forge binaries and Pixi's activation
+script (which runs `/usr/bin/env`) work on NixOS; it is on Emacs's own path as
+well as the shell's. If uv is not installed by your environment, add it through
+your normal Nix/project setup.
 
 The synthetic example in `docs/examples/scientific/` illustrates a derivation,
 rendered equations, a citation, a linked node, a Python-generated SVG and its

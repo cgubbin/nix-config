@@ -2,7 +2,7 @@ _: {
   flake.modules.homeManager."home-kit-features-desktop-hyprland-decoration" =
     { config, lib, pkgs, ... }:
     {
-      wayland.windowManager.hyprland.extraConfig = lib.mkIf (config.home-config.desktop.wayland.hyprland.enable && pkgs.stdenv.isLinux) ''
+      wayland.windowManager.hyprland.extraConfig = lib.mkIf (config.home-config.desktop.wayland.hyprland.enable && pkgs.stdenv.hostPlatform.isLinux) ''
         hl.curve("easein", { type = "bezier", points = { {0.11, 0}, {0.5, 0} } })
         hl.curve("easeout", { type = "bezier", points = { {0.5, 1}, {0.89, 1} } })
         hl.curve("easeinback", { type = "bezier", points = { {0.36, 0}, {0.66, -0.56} } })

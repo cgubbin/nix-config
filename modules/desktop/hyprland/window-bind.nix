@@ -2,7 +2,7 @@ _: {
   flake.modules.homeManager."home-kit-features-desktop-hyprland-window-bind" =
     { lib, config, pkgs, ... }:
     {
-      wayland.windowManager.hyprland.extraConfig = lib.mkIf (config.home-config.desktop.wayland.hyprland.enable && pkgs.stdenv.isLinux) ''
+      wayland.windowManager.hyprland.extraConfig = lib.mkIf (config.home-config.desktop.wayland.hyprland.enable && pkgs.stdenv.hostPlatform.isLinux) ''
         hl.bind("SUPER + SHIFT + Q", hl.dsp.window.close())
         hl.bind("SUPER + SHIFT + E", hl.dsp.exit())
         hl.bind("SUPER + S", hl.dsp.layout("togglesplit"))

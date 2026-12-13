@@ -64,6 +64,69 @@
           (kill-buffer (current-buffer))))
     (set-frame-parameter frame 'kit-org-pdf-launch-context old-context)))
 
+;; Image links: a terminal frame opens a tiled Zellij pane in the client's session, with the
+;; client's zellij and the configured protocol; without Zellij it fails naming the file; a
+;; graphical frame visits the file; other links are unaffected.
+(let* ((root (expand-file-name "image-link-test" (getenv "HOME")))
+       (bin (expand-file-name "client-bin" root))
+       (zellij (expand-file-name "zellij" bin))
+       (image (expand-file-name "a figure.png" root))
+       (text (expand-file-name "notes.txt" root))
+       (frame (selected-frame))
+       (old-environment (frame-parameter frame 'environment))
+       (open (lambda (file) (org-link-open-from-string (format "[[file:%s]]" file))))
+       (captured nil))
+  (make-directory bin t)
+  (with-temp-file zellij (insert "#!/bin/sh\n"))
+  (set-file-modes zellij #o755)
+  (with-temp-file image (insert "png"))
+  (with-temp-file text (insert "text"))
+  (cl-assert (equal (car org-file-apps) (cons kit/org-image-file-regexp #'kit/org-open-image)))
+  (cl-assert (member kit/org-image-protocol '("sixels" "kitty" "symbols")))
+  (unwind-protect
+      (cl-letf (((symbol-function 'make-process)
+                 (lambda (&rest arguments) (setq captured (plist-get arguments :command)) 'mock-process))
+                ((symbol-function 'display-graphic-p) (lambda (&rest _) nil)))
+        ;; The session comes from the frame's client, not the daemon's environment.
+        (set-frame-parameter frame 'environment (list "ZELLIJ_SESSION_NAME=dev" (concat "PATH=" bin)))
+        (let ((process-environment (cons "ZELLIJ_SESSION_NAME=daemon" process-environment)))
+          (funcall open image))
+        (cl-assert (equal captured
+                          (list zellij "--session" "dev" "action" "new-pane" "--close-on-exit"
+                                "--name" "a figure.png" "--"
+                                kit/org-image-viewer kit/org-image-protocol image))
+                   nil "Unexpected pane command: %S" captured)
+        (cl-assert (not (member "--floating" captured)))
+        (cl-assert (not (get-file-buffer image)))
+        ;; No Zellij session: a user-error naming the file, no process, no buffer.
+        (setq captured nil)
+        (set-frame-parameter frame 'environment (list (concat "PATH=" bin)))
+        (let ((message (condition-case err (progn (funcall open image) nil)
+                         (user-error (error-message-string err)))))
+          (cl-assert (and message (string-match-p (regexp-quote image) message)) nil
+                     "Expected a user-error naming %s, got %S" image message))
+        (cl-assert (null captured))
+        (cl-assert (not (get-file-buffer image)))
+        ;; Session but no zellij on the client's PATH: the same failure.
+        (set-frame-parameter frame 'environment (list "ZELLIJ_SESSION_NAME=dev" "PATH=/nonexistent"))
+        (cl-assert (condition-case nil (progn (funcall open image) nil) (user-error t)))
+        (cl-assert (null captured))
+        ;; A non-image link in a terminal frame opens in Emacs as before.
+        (set-frame-parameter frame 'environment (list "ZELLIJ_SESSION_NAME=dev" (concat "PATH=" bin)))
+        (funcall open text)
+        (cl-assert (null captured))
+        (cl-assert (get-file-buffer text))
+        (kill-buffer (get-file-buffer text))
+        ;; A graphical frame visits the image itself. Called directly: the sandbox has no window
+        ;; system, so the rest of Org's link path cannot run with a stubbed graphical frame.
+        (let (visited)
+          (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+                    ((symbol-function 'find-file) (lambda (file &rest _) (setq visited file))))
+            (kit/org-open-image image))
+          (cl-assert (equal visited image))
+          (cl-assert (null captured))))
+    (set-frame-parameter frame 'environment old-environment)))
+
 ;; Image capture is writable and produces a relocatable path beside its note.
 (let* ((directory (expand-file-name "note-assets-test" (getenv "HOME")))
        (note (expand-file-name "paper.org" directory))
@@ -177,7 +240,11 @@
           (goto-char (point-min))
           (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
             (org-babel-execute-src-block))
-          (cl-assert (string-match-p "environment-ok" (buffer-string))))))
+          ;; Match the result, not the source line, which also contains the marker.
+          (cl-assert (string-match-p "^#\\+RESULTS:\n: environment-ok$" (buffer-string)) nil
+                     "Block did not run with %s: %s\nBabel errors: %s" command (buffer-string)
+                     (when-let ((errors (get-buffer "*Org-Babel Error Output*")))
+                       (with-current-buffer errors (buffer-string)))))))
 
 
   ;; Real TeX + SVG conversion, including regeneration after an edit.
@@ -268,7 +335,8 @@
             (error "PDF export did not embed the generated figure")))))))))
 
 ;; Exercise every template using the standard Org-roam capture lifecycle.
-(dolist (key '("p" "m" "a" "r" "x"))
+;; Concepts, algorithms and papers moved to the learning templates (tests/doom/learning.el).
+(dolist (key '("m" "x"))
   (let ((title (concat "Scientific template " key)))
     (org-roam-capture- :keys key :node (org-roam-node-create :title title))
     (let ((buffer (seq-find (lambda (b) (buffer-local-value 'org-capture-mode b)) (buffer-list))))
@@ -276,13 +344,82 @@
       (with-current-buffer buffer (insert "Test content") (org-capture-finalize)))
     (org-roam-db-sync)
     (let ((node (org-roam-node-from-title-or-alias title)))
-      (cl-assert (and node (org-roam-node-id node)))
-      (when (equal key "r")
-        (let ((paper-note (kit/test-file-text (org-roam-node-file node))))
-          (dolist (expected '(":CITEKEY:" ":DOI:" ":PDF:" "* Claims and evidence"
-                              "* Method and assumptions" "* Limitations"
-                              "zathura:relative/path/to/paper.pdf::page=1"))
-            (cl-assert (string-match-p (regexp-quote expected) paper-note))))))))
-(dolist (key '("d" "c" "e"))
+      (cl-assert (and node (org-roam-node-id node))))))
+(dolist (key '("d" "e"))
   (cl-assert (assoc key org-roam-capture-templates)))
+(dolist (key '("c" "p" "a" "r"))
+  (cl-assert (not (seq-some (lambda (entry) (and (equal (car entry) key)
+                                                 (string-match-p "concept\\|Algorithm\\|Paper" (cadr entry))))
+                            org-roam-capture-templates))))
+
+;; SPC m l i previews links with Org's current command; the obsolete one is bound nowhere in
+;; this configuration.
+(with-temp-buffer
+  (org-mode)
+  (evil-normal-state)
+  (let ((binding (key-binding (kbd (concat doom-localleader-key " l i")))))
+    (cl-assert (eq binding #'org-link-preview) nil "SPC m l i runs %S" binding)))
+(dolist (file (directory-files doom-user-dir t "\\.el\\'"))
+  (cl-assert (not (string-match-p "org-toggle-inline-images" (kit/test-file-text file))) nil
+             "%s still refers to org-toggle-inline-images" file))
+
+;; PDF export of an ordinary note: no LaTeX headers, Greek typed in prose, maths and a citation.
+;; The maintained example above brings its own lmodern, so it cannot catch a default-header failure.
+(let* ((root (expand-file-name "plain-note-export" (getenv "HOME")))
+       (bib (expand-file-name "references.bib" root))
+       (export (lambda (name body)
+                 (let ((file (expand-file-name (concat name ".org") root)))
+                   (with-temp-file file (insert body))
+                   (with-current-buffer (find-file-noselect file)
+                     (prog1 (condition-case err (expand-file-name (org-latex-export-to-pdf) root)
+                              (error (list 'failed (error-message-string err))))
+                       (set-buffer-modified-p nil)
+                       (kill-buffer)))))))
+  (make-directory root t)
+  (with-temp-file bib
+    (insert "@article{plainkey,\n  author = {Doe, Jane},\n  title = {A plain fixture reference},\n"
+            "  journal = {Fixture Letters},\n  year = {2026},\n}\n"))
+  (let ((org-cite-global-bibliography (list bib)))
+    ;; 2.1: a PDF is produced, with the Greek letters and the resolved citation in it.
+    (let ((pdf (funcall export "plain"
+                        (concat "#+title: Plain note\n\n"
+                                "The permittivity ε and the susceptibility χ(ω) are related [cite:@plainkey].\n"
+                                "Inline \\(E = \\epsilon_0 \\epsilon E\\) and displayed:\n"
+                                "\\begin{equation}\n\\nabla \\cdot \\mathbf{D} = \\rho_f\n\\end{equation}\n\n"
+                                "#+print_bibliography:\n"))))
+      (cl-assert (and (stringp pdf) (file-exists-p pdf)) nil "Plain note did not export: %S" pdf)
+      (let ((text (with-temp-buffer
+                    (call-process "pdftotext" nil t nil (expand-file-name pdf root) "-")
+                    (buffer-string))))
+        (dolist (expected '("ε" "χ" "ω" "A plain fixture reference"))
+          (cl-assert (string-match-p (regexp-quote expected) text) nil
+                     "Exported PDF lacks %s:\n%s" expected text))))
+    ;; 2.3: a character outside the map is reported, not dropped silently: the PDF is produced
+    ;; (latexmk runs non-stop), Org warns about unsupported Unicode, and the log names the character.
+    (let* ((warned nil)
+           (result (cl-letf (((symbol-function 'display-warning)
+                              (lambda (_type message &rest _) (push message warned))))
+                     (funcall export "unmapped" "#+title: Unmapped\n\nThe operator ∇ in prose.\n"))))
+      (cl-assert (and (stringp result) (file-exists-p result)) nil "No PDF for the unmapped note: %S" result)
+      (cl-assert (seq-some (lambda (m) (string-match-p "produced with warnings.*∇ (U\\+2207)" m)) warned)
+                 nil "Org did not name the unsupported character: %S" warned))))
+
+;; 2.2: a LaTeX preview with kit-unicode loaded renders a fragment that contains Greek.
+(let ((image (expand-file-name "greek-preview.svg" (getenv "HOME"))))
+  (kit/test-render "\\(χ(ω) = ε - 1\\)" image '(:foreground "Black" :background "Transparent" :scale 1.0))
+  (cl-assert (file-exists-p image)))
+
+;; LaTeX in notes is coloured, so equations stay readable in terminal frames (no previews there).
+(cl-assert (equal org-highlight-latex-and-related '(native script entities)))
+(with-temp-buffer
+  (insert "* Note\nInline \\(\\nabla \\cdot \\mathbf{D} = \\rho_f\\) and displayed:\n"
+          "\\begin{equation}\n\\epsilon(\\omega) = 1 + \\chi(\\omega)\n\\end{equation}\n")
+  (org-mode)
+  (font-lock-ensure)
+  (dolist (target '("\\nabla" "\\begin{equation}" "\\chi"))
+    (goto-char (point-min))
+    (search-forward target)
+    (cl-assert (get-text-property (match-beginning 0) 'face) nil
+               "LaTeX %s has no face; org-highlight-latex-and-related is %S"
+               target org-highlight-latex-and-related)))
 t

@@ -22,7 +22,7 @@ in
         top.flake.modules.homeManager."home-kit-features-desktop-hyprland-decoration"
         top.flake.modules.homeManager."home-kit-features-desktop-hyprland-window-bind"
       ];
-      wayland.windowManager.hyprland = lib.mkIf (cfg.hyprland.enable && pkgs.stdenv.isLinux) {
+      wayland.windowManager.hyprland = lib.mkIf (cfg.hyprland.enable && pkgs.stdenv.hostPlatform.isLinux) {
         enable = true;
         xwayland.enable = true;
         configType = "lua";

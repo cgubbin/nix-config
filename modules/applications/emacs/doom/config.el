@@ -26,3 +26,7 @@
   (setq org-confirm-babel-evaluate t))
 (load! "knowledge")
 (load! "science")
+(load! "learning")
+(load! "threads")
+(load! "roam-ui")
+(load! "site")

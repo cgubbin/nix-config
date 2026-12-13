@@ -18,6 +18,29 @@
         ];
         text = builtins.readFile ./scripts/org-open-pdf.sh;
       };
+      # Shows an image in a terminal pane; Org opens it in Zellij from terminal frames.
+      orgRoamUiApp = import ./_org-roam-ui-app.nix {
+        inherit pkgs;
+        orgRoamUi = (pkgs.emacsPackagesFor pkgs.emacs-pgtk).org-roam-ui;
+      };
+      orgViewImage = pkgs.writeShellApplication {
+        name = "org-view-image";
+        runtimeInputs = [
+          pkgs.chafa
+          pkgs.coreutils
+        ];
+        text = builtins.readFile ./scripts/org-view-image.sh;
+      };
+      # The terminal's image protocol, shared with image.nvim when the consumer imports
+      # shared-editor; sixel otherwise. A terminal pane cannot use ueberzug, so it gets
+      # character art.
+      imageProtocol =
+        {
+          sixel = "sixels";
+          kitty = "kitty";
+          ueberzug = "symbols";
+        }
+        .${lib.attrByPath [ "sharedEditor" "imageBackend" ] "sixel" config};
       tex = pkgs.texlive.withPackages (p: [
         p.scheme-basic
         p.latex
@@ -32,6 +55,9 @@
         p.lm
         p.wrapfig
         p.capt-of
+        p.newunicodechar
+        p.tcolorbox
+        p.pdfcol
       ]);
       commands =
         map
@@ -62,11 +88,27 @@
             "project-todo"
             "project-agenda"
           ];
+      # Conda-forge binaries that pixi installs expect a standard Linux filesystem; the FHS wrapper
+      # provides it on NixOS. Babel blocks run `pixi run --as-is python` from Emacs (learning notes).
+      pixi = pkgs.buildFHSEnv {
+        name = "pixi";
+        runScript = "pixi";
+        targetPkgs = p: [ p.pixi ];
+        # nixpkgs wraps pixi with `--set-default PIXI_TLS_ROOT_CERTS system`, which pixi 0.68
+        # rejects ("expected one of webpki, native, all"), so every `pixi run` failed. Default to
+        # the system's root certificates under the name pixi accepts; a caller's value still wins.
+        profile = ''
+          export PIXI_TLS_ROOT_CERTS="''${PIXI_TLS_ROOT_CERTS:-native}"
+        '';
+      };
       doomDir = pkgs.runCommand "doom-config" { } ''
         mkdir -p "$out"
         cp ${./doom}/* "$out/"
         cat > "$out/host.el" <<'EOF'
         (setq org-directory ${builtins.toJSON cfg.orgDirectory})
+        (setq kit/org-image-viewer ${builtins.toJSON "${orgViewImage}/bin/org-view-image"}
+              kit/org-image-protocol ${builtins.toJSON imageProtocol}
+              kit/org-roam-ui-app-dir ${builtins.toJSON "${orgRoamUiApp}/"})
         EOF
       '';
     in
@@ -110,17 +152,20 @@
             epkgs.org-download
             epkgs.org-noter
             epkgs.org-project-capture
+            epkgs.org-roam-ui
             epkgs.org-projectile
             epkgs.pdf-tools
             epkgs.projectile
           ];
           extraBinPackages = [
             pkgs.git
+            pkgs.pandoc
             pkgs.ripgrep
             pkgs.fd
             pkgs.biber
             pkgs.librsvg
             pkgs.zathura
+            pixi
             tex
           ];
         };
@@ -150,7 +195,7 @@
             TimeoutStartSec = 60;
           };
         };
-        home.packages = lib.optionals cfg.enableDaemon (commands ++ [ orgOpenPdf ]);
+        home.packages = [ pixi ] ++ lib.optionals cfg.enableDaemon (commands ++ [ orgOpenPdf ]);
         wayland.windowManager.hyprland.extraConfig =
           lib.mkIf
             (cfg.enableDaemon && cfg.enableGraphicalIntegration && config.wayland.windowManager.hyprland.enable)

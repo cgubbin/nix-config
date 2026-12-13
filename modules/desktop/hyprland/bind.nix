@@ -43,6 +43,6 @@ _: {
         { keys = "XF86AudioMicMute"; command = "${pkgs.pulseaudio}/bin/pactl set-source-mute @DEFAULT_SOURCE@ toggle"; flags = "{ repeating = true }"; }
       ];
     in {
-      wayland.windowManager.hyprland.extraConfig = lib.mkIf (config.home-config.desktop.wayland.hyprland.enable && pkgs.stdenv.isLinux) (lib.concatStringsSep "\n" (ordinary ++ screenshots ++ media));
+      wayland.windowManager.hyprland.extraConfig = lib.mkIf (config.home-config.desktop.wayland.hyprland.enable && pkgs.stdenv.hostPlatform.isLinux) (lib.concatStringsSep "\n" (ordinary ++ screenshots ++ media));
     };
 }

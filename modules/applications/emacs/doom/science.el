@@ -14,7 +14,11 @@
           org-cite-activate-processor 'citar
           org-preview-latex-default-process 'dvisvgm
           org-startup-with-inline-images t
-          org-image-actual-width '(700)))
+          org-image-actual-width '(700)
+          ;; Colour LaTeX fragments and environments as LaTeX mode would, and mark sub/superscripts
+          ;; and entities. Terminal frames cannot preview equations, so this is how they read.
+          ;; (Doom sets the same only with the org module's +pretty flag, which changes more.)
+          org-highlight-latex-and-related '(native script entities)))
   (require 'org-download)
   (setq org-download-method 'directory
         org-download-heading-lvl nil
@@ -68,6 +72,35 @@
          :noquery t
          :connection-type 'pipe))))
   (org-link-set-parameters "zathura" :follow #'kit/org-zathura-follow)
+  ;; Image links. A terminal frame cannot draw images, so they open in a Zellij pane of the
+  ;; client's session, drawn by org-view-image with the terminal's protocol (host.el sets
+  ;; `kit/org-image-viewer' and `kit/org-image-protocol'). Graphical frames visit the file.
+  (defconst kit/org-image-file-regexp "\\.\\(png\\|jpe?g\\|gif\\|svg\\|webp\\)\\'"
+    "File names that `kit/org-open-image' handles.")
+  (defun kit/org-open-image (file &optional _link)
+    "Open image FILE from an Org link: in Emacs on a graphical frame, else in a Zellij pane.
+The Zellij session and `zellij' itself come from the frame's client environment: the
+daemon has neither, and the client's own `zellij' matches its server's version."
+    (let ((image (expand-file-name file)))
+      (if (display-graphic-p)
+          (find-file image)
+        (let* ((environment (frame-parameter nil 'environment))
+               (session (getenv-internal "ZELLIJ_SESSION_NAME" environment))
+               (path (getenv-internal "PATH" environment))
+               (zellij (and session path
+                            (let ((exec-path (split-string path path-separator t)))
+                              (executable-find "zellij")))))
+          (unless zellij
+            (user-error "Cannot show image %s in this terminal frame (needs Zellij)" image))
+          (make-process
+           :name "org-view-image"
+           :buffer "*org-view-image*"
+           :command (list zellij "--session" session "action" "new-pane" "--close-on-exit"
+                          "--name" (file-name-nondirectory image) "--"
+                          kit/org-image-viewer kit/org-image-protocol image)
+           :noquery t
+           :connection-type 'pipe)))))
+  (add-to-list 'org-file-apps (cons kit/org-image-file-regexp #'kit/org-open-image))
   ;; Require explicit confirmation for interactive Babel execution. Exported
   ;; documents never execute blocks implicitly; users run chosen blocks first.
   (setq org-confirm-babel-evaluate t
@@ -75,23 +108,49 @@
   (map! :map org-mode-map :localleader
         :desc "Insert citation" "i c" #'org-cite-insert
         :desc "Toggle equation preview" "l p" #'org-latex-preview
-        :desc "Toggle inline images" "l i" #'org-toggle-inline-images
+        :desc "Preview links (graphical frames)" "l i" #'org-link-preview
         :desc "Start graphical Org-noter" "n" #'kit/org-noter-start-graphical))
 
 (after! oc
   (require 'citar)
   (require 'citar-org))
 
+;; Ordinary notes export to PDF with Org's default header. Its T1 fontenc needs the EC fonts unless
+;; Latin Modern is loaded (the Nix TeX set has lm, not EC), and kit-unicode.sty, kept in this
+;; directory, turns Greek letters typed in prose into maths symbols. Exports (latexmk) and LaTeX
+;; previews both inherit TEXINPUTS; the trailing ":" keeps TeX's default search path.
+(after! ox-latex
+  (let ((here (file-name-as-directory (expand-file-name doom-user-dir))))
+    (unless (string-prefix-p here (or (getenv "TEXINPUTS") ""))
+      (setenv "TEXINPUTS" (concat here ":" (or (getenv "TEXINPUTS") "")))))
+  (dolist (package '(("" "lmodern" t) ("" "kit-unicode" t) ("" "kit-callouts" nil)))
+    (add-to-list 'org-latex-packages-alist package t))
+  ;; Org 9.8's `org-latex--collect-warnings' excuses a "Unicode character" error, then looks for its
+  ;; known warnings from after that line, so an unsupported character is dropped from the PDF with
+  ;; only "PDF file produced." (and the .log is deleted). Name such characters in the warning.
+  (defun kit/org-latex-name-unicode-errors (collect buffer)
+    "Call COLLECT on BUFFER and add any unsupported Unicode characters it did not report."
+    (let ((warnings (funcall collect buffer))
+          (found nil))
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char (point-min))
+          (while (re-search-forward
+                  "^! LaTeX Error: Unicode character \\(.\\) (\\(U\\+[0-9A-F]+\\))" nil t)
+            (cl-pushnew (format "%s (%s)" (match-string 1) (match-string 2)) found :test #'equal))))
+      (if (or (null found) (eq warnings 'error))
+          warnings
+        (string-join (delq nil (list warnings (concat "unsupported character(s) "
+                                                      (string-join (nreverse found) ", "))))
+                     " "))))
+  (advice-add 'org-latex--collect-warnings :around #'kit/org-latex-name-unicode-errors))
+
+;; Concepts, algorithms and papers are captured with the learning templates (learning.el), so each
+;; of those tags has one layout.
 (after! org-roam
   (dolist (entry
-           '(("p" "Physics concept" plain "* Assumptions\n%?\n\n* Derivation\n\n* Validation\n\n* References\n\n* Related concepts\n"
-              :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org" "#+title: ${title}\n#+filetags: :physics:\n") :unnarrowed t)
-             ("m" "Mathematical derivation" plain "* Assumptions\n%?\n\n* Derivation\n\n* Validation\n\n* References\n\n* Related concepts\n"
+           '(("m" "Mathematical derivation" plain "* Assumptions\n%?\n\n* Derivation\n\n* Validation\n\n* References\n\n* Related concepts\n"
               :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org" "#+title: ${title}\n#+filetags: :mathematics:\n") :unnarrowed t)
-             ("a" "Algorithm" plain "* Problem and assumptions\n%?\n\n* Method\n\n* Validation\n\n* References\n\n* Related concepts\n"
-              :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org" "#+title: ${title}\n#+filetags: :algorithm:\n") :unnarrowed t)
-             ("r" "Paper" plain "* Reading question\n%?\n\n* Claims and evidence\n\n* Method and assumptions\n\n* Limitations\n\n* Page notes\nUse [[zathura:relative/path/to/paper.pdf::page=1]] to open at a page.\n\n* Validation\n\n* References\n\n* Related concepts\n"
-              :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org" "#+title: ${title}\n:PROPERTIES:\n:CITEKEY:\n:DOI:\n:PDF:\n:END:\n#+filetags: :paper:\n") :unnarrowed t)
              ("x" "Numerical experiment" plain "* Question and assumptions\n%?\n\n* Method\n\n* Validation\n\n* References\n\n* Related concepts\n"
               :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org" "#+title: ${title}\n#+filetags: :experiment:\n") :unnarrowed t)))
     (add-to-list 'org-roam-capture-templates entry t)))
